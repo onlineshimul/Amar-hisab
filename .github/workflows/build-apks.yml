@@ -9,6 +9,9 @@ on:
       - '.github/workflows/build-apks.yml'
 permissions:
   contents: read
+concurrency:
+  group: amar-hisab-apk-build
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
