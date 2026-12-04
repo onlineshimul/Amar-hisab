@@ -1,0 +1,44 @@
+name: Build Amar Hisab APKs
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - '.github/workflows/build-apks.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer, admin]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android project
+        run: |
+          if [ "${{ matrix.app }}" = "customer" ]; then
+            flutter create --platforms=android --org com.amarhisab --project-name amar_hisab /tmp/buildapp
+          else
+            flutter create --platforms=android --org com.amarhisab --project-name amar_hisab_admin /tmp/buildapp
+          fi
+          cp apps/${{ matrix.app }}/pubspec.yaml /tmp/buildapp/pubspec.yaml
+          rm -rf /tmp/buildapp/lib
+          cp -R apps/${{ matrix.app }}/lib /tmp/buildapp/lib
+      - name: Build APK
+        working-directory: /tmp/buildapp
+        env:
+          SUPABASE_URL: https://jvptflzhremnateqmqcz.supabase.co
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          flutter pub get
+          flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amar-hisab-${{ matrix.app }}-apk
+          path: /tmp/buildapp/build/app/outputs/flutter-apk/app-release.apk
