@@ -161,3 +161,54 @@ with check (user_id = (select auth.uid()) and status = 'pending' and reviewed_by
 
 -- Payment approvals and subscription activation must be performed by a trusted
 -- server-side admin workflow; do not expose service-role credentials in either app.
+
+-- Secure, atomic admin payment review. The client cannot directly update payment rows.
+create or replace function public.admin_review_payment(p_request_id uuid, p_approve boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid;
+  v_plan_id uuid;
+  v_duration integer;
+begin
+  if not public.is_admin() then
+    raise exception 'admin permission required';
+  end if;
+
+  select pr.user_id into v_user_id
+  from public.payment_requests pr
+  where pr.id = p_request_id and pr.status = 'pending'
+  for update;
+
+  if v_user_id is null then
+    raise exception 'pending payment request not found';
+  end if;
+
+  update public.payment_requests
+  set status = case when p_approve then 'approved' else 'rejected' end,
+      reviewed_by = (select auth.uid()),
+      reviewed_at = now()
+  where id = p_request_id;
+
+  if p_approve then
+    select sp.id, sp.duration_days into v_plan_id, v_duration
+    from public.subscription_plans sp
+    where sp.active = true and sp.name = 'Monthly'
+    order by sp.created_at asc
+    limit 1;
+
+    if v_plan_id is null then
+      raise exception 'active Monthly plan not found';
+    end if;
+
+    insert into public.subscriptions (user_id, plan_id, starts_at, ends_at, status)
+    values (v_user_id, v_plan_id, now(), now() + make_interval(days => v_duration), 'active');
+  end if;
+end;
+$$;
+
+revoke all on function public.admin_review_payment(uuid, boolean) from public;
+grant execute on function public.admin_review_payment(uuid, boolean) to authenticated;
