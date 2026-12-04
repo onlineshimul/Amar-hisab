@@ -152,6 +152,31 @@ class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[
   }
 }
 Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book['Entries'];sheet.appendRow(['Ledger','Opening Balance','Date','Type','Amount','Note'].map((v)=>TextCellValue(v)).toList());for(final ledger in ledgers){final entries=await supabase.from('ledger_entries').select().eq('ledger_id',ledger['id']).order('entry_date');for(final e in entries){sheet.appendRow([TextCellValue('${ledger['title']}'),DoubleCellValue((ledger['opening_balance'] as num? ?? 0).toDouble()),TextCellValue('${e['entry_date']}'),TextCellValue('${e['entry_type']}'),DoubleCellValue((e['amount'] as num).toDouble()),TextCellValue('${e['note']??''}')]);}}final bytes=book.encode();if(bytes==null)return;final dir=await getTemporaryDirectory();final file=File('${dir.path}/amar_hisab_detailed.xlsx');await file.writeAsBytes(bytes,flush:true);await Share.shareXFiles([XFile(file.path)],text:'Amar Hisab detailed report');}
+ Widget _categoryChart() {
+  final totals = <String,double>{};
+  for (final entry in entries.where((e) => e['entry_type'] == 'expense')) {
+    final key = (entry['category'] ?? 'অন্যান্য').toString();
+    totals[key] = (totals[key] ?? 0) + (entry['amount'] as num).toDouble();
+  }
+  if (totals.isEmpty) return const SizedBox.shrink();
+  final sorted = totals.entries.toList()..sort((a,b) => b.value.compareTo(a.value));
+  final maxValue = sorted.first.value;
+  return Card(margin: const EdgeInsets.fromLTRB(12,4,12,12), child: Padding(
+    padding: const EdgeInsets.all(14),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('ক্যাটাগরি অনুযায়ী খরচ','Expenses by category'), style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 10),
+      ...sorted.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(e.key), Text(money.format(e.value))]),
+          const SizedBox(height: 4),
+          LinearProgressIndicator(value: maxValue <= 0 ? 0 : e.value / maxValue, minHeight: 8),
+        ],
+      ))),
+    ]),
+  ));
+ }
  @override
  Widget build(BuildContext c) {
   return Scaffold(
@@ -175,6 +200,7 @@ Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book[
     : error.isNotEmpty
      ? Center(child:Text(error))
      : Column(children:[
+        _categoryChart(),
         Padding(padding:const EdgeInsets.all(12),child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('সারসংক্ষেপ',style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:8),Text('মোট ব্যালেন্স: '+money.format(ledgers.fold<double>(0,(s,l)=>s+((l['opening_balance'] as num?)??0).toDouble())+entries.fold<double>(0,(s,e)=>s+(e['entry_type']=='income'?1:-1)*(e['amount'] as num).toDouble())),style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text('মোট আয়: '+money.format(_sumEntries('income'))+'   মোট খরচ: '+money.format(_sumEntries('expense'))),Text('আজকের আয়: '+money.format(_sumEntries('income',today:true))+'   আজকের খরচ: '+money.format(_sumEntries('expense',today:true))),Text('এই মাসের আয়: '+money.format(_sumEntries('income',month:true))+'   এই মাসের খরচ: '+money.format(_sumEntries('expense',month:true)))])))),
         if (!hasActiveSubscription)
          MaterialBanner(
