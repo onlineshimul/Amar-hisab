@@ -65,7 +65,7 @@ begin
     );
   end if;
 end;
-$;
+$$;
 
 revoke all on function public.admin_review_payment(uuid, boolean) from public;
 grant execute on function public.admin_review_payment(uuid, boolean) to authenticated;
