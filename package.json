@@ -1,0 +1,11 @@
+{
+  "name": "amar-hisab-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:customer": "npm --prefix apps/customer run build",
+    "build:admin": "npm --prefix apps/admin run build"
+  },
+  "devDependencies": {}
+}
