@@ -7,21 +7,26 @@ import 'package:excel/excel.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 
 const projectUrl = String.fromEnvironment('SUPABASE_URL');
 const publishableKey = String.fromEnvironment('SUPABASE_KEY');
 final supabase = Supabase.instance.client;
 final money = NumberFormat.currency(locale: 'en_US', symbol: '৳');
+final ValueNotifier<bool> englishMode = ValueNotifier<bool>(false);
+String tr(String bn, String en) => englishMode.value ? en : bn;
 
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
  if (projectUrl.isEmpty || publishableKey.isEmpty) { runApp(const SetupApp()); return; }
  await Supabase.initialize(url: projectUrl, anonKey: publishableKey);
+ final preferences = await SharedPreferences.getInstance();
+ englishMode.value = preferences.getBool('englishMode') ?? false;
  runApp(const AmarHisabApp());
 }
 class SetupApp extends StatelessWidget { const SetupApp({super.key}); @override Widget build(BuildContext c)=>const MaterialApp(home: Scaffold(body: Center(child: Padding(padding: EdgeInsets.all(24),child: Text('App configuration is missing. Build with SUPABASE_URL and SUPABASE_KEY.',textAlign: TextAlign.center))))); }
-class AmarHisabApp extends StatelessWidget { const AmarHisabApp({super.key}); @override Widget build(BuildContext c)=>MaterialApp(title:'Amar Hisab',debugShowCheckedModeBanner:false,theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff16834a)),useMaterial3:true),home: supabase.auth.currentUser==null?const AuthPage():const HomePage()); }
+class AmarHisabApp extends StatelessWidget { const AmarHisabApp({super.key}); @override Widget build(BuildContext c)=>MaterialApp(title:'Amar Hisab',debugShowCheckedModeBanner:false,theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff16834a)),useMaterial3:true),home: ValueListenableBuilder<bool>(valueListenable: englishMode, builder: (context, english, _) => supabase.auth.currentUser==null?const AuthPage():const HomePage())); }
 const developerFacebookUrl = 'https://www.facebook.com/share/1FTG8WecUP/';
 
 class DeveloperCredit extends StatelessWidget {
@@ -54,6 +59,31 @@ class AboutPage extends StatelessWidget {
    ],
   ))),
  );
+}
+
+class SettingsPage extends StatefulWidget { const SettingsPage({super.key}); @override State<SettingsPage> createState()=>_SettingsPageState(); }
+class _SettingsPageState extends State<SettingsPage> {
+  Future<void> setLanguage(bool value) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('englishMode', value);
+    englishMode.value = value;
+    if (mounted) setState(() {});
+  }
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('সেটিংস','Settings'))),
+    body: ListView(children: [
+      SwitchListTile(
+        value: englishMode.value,
+        title: Text(tr('English ভাষা ব্যবহার করুন','Use English language')),
+        subtitle: Text(tr('বাংলা / English পরিবর্তন','Switch Bangla / English')),
+        onChanged: setLanguage,
+      ),
+      const Divider(),
+      ListTile(leading: const Icon(Icons.info_outline), title: Text(tr('অ্যাপ সম্পর্কে','About app')),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutPage()))),
+      const DeveloperCredit(),
+    ]),
+  );
 }
 
 class AuthPage extends StatefulWidget { const AuthPage({super.key}); @override State<AuthPage> createState()=>_AuthPageState(); }
@@ -119,7 +149,7 @@ Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book[
    appBar: AppBar(
     title: const Text('Amar Hisab'),
     actions: [
-     IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AboutPage())),icon:const Icon(Icons.info_outline),tooltip:'অ্যাপ সম্পর্কে'),
+     IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SettingsPage())),icon:const Icon(Icons.settings),tooltip:'Settings'),
      IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),icon:const Icon(Icons.payment)),
      IconButton(onPressed:exportPdf,icon:const Icon(Icons.picture_as_pdf)),
      IconButton(onPressed:exportExcel,icon:const Icon(Icons.table_view)),
