@@ -34,7 +34,7 @@ jobs:
         working-directory: /tmp/buildapp
         env:
           SUPABASE_URL: https://jvptflzhremnateqmqcz.supabase.co
-          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_KEY: sb_publishable_C3cz98uKajUFQrSL5535Dg_8eTmGyZO
         run: |
           flutter pub get
           flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY"
