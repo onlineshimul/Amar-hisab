@@ -90,7 +90,7 @@ class AuthPage extends StatefulWidget { const AuthPage({super.key}); @override S
 class _AuthPageState extends State<AuthPage>{ final email=TextEditingController(),pass=TextEditingController(),name=TextEditingController(); bool signup=false,busy=false; String error='';
  Future<void> resetPassword() async {if(email.text.trim().isEmpty){setState(()=>error='আগে Email লিখুন।');return;}setState(()=>busy=true);try{await supabase.auth.resetPasswordForEmail(email.text.trim());setState(()=>error='পাসওয়ার্ড রিসেটের নির্দেশনা ইমেইলে পাঠানো হয়েছে।');}catch(e){setState(()=>error='রিসেট করা যায়নি: $e');}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> go() async {setState(()=>busy=true);try{final identity=email.text.trim();final isEmail=identity.contains('@');if(identity.isEmpty||pass.text.length<6||(signup&&name.text.trim().isEmpty)){setState(()=>error='নাম, ইমেইল/ফোন এবং কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন।');return;}if(signup){final result=isEmail?await supabase.auth.signUp(email:identity,password:pass.text,data:{'full_name':name.text.trim()}):await supabase.auth.signUp(phone:identity,password:pass.text,data:{'full_name':name.text.trim()});if(result.session==null){setState(()=>error='অ্যাকাউন্ট তৈরি হয়েছে। ইমেইল/ফোন যাচাই করে তারপর লগইন করুন।');return;}}else{if(isEmail){await supabase.auth.signInWithPassword(email:identity,password:pass.text);}else{await supabase.auth.signInWithPassword(phone:identity,password:pass.text);}}if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const HomePage()));}catch(e){setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
- @override Widget build(BuildContext c)=>Scaffold(body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.account_balance_wallet,size:64,color:Color(0xff16834a)),const Text('Amar Hisab',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),if(signup)TextField(controller:name,decoration:const InputDecoration(labelText:'আপনার নাম')),TextField(controller:email,decoration:const InputDecoration(labelText:'Email or Phone')),TextField(controller:pass,obscureText:true,decoration:const InputDecoration(labelText:'Password')),if(error.isNotEmpty)Text(error,style:const TextStyle(color:Colors.red)),const SizedBox(height:16),FilledButton(onPressed:busy?null:go,child:Text(busy?'Please wait':signup?'Create account':'Login')),TextButton(onPressed:()=>setState(()=>signup=!signup),child:Text(signup?'Already have an account? Login':'Create new account')),if(!signup)TextButton(onPressed:busy?null:resetPassword,child:const Text('পাসওয়ার্ড ভুলে গেছেন?')),const SizedBox(height:20),const DeveloperCredit()]))));}
+ @override Widget build(BuildContext c)=>Scaffold(body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.account_balance_wallet,size:64,color:Color(0xff16834a)),const Text('Amar Hisab',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),if(signup)TextField(controller:name,decoration:const InputDecoration(labelText:'আপনার নাম')),TextField(controller:email,decoration:const InputDecoration(labelText:'Email or Phone')),TextField(controller:pass,obscureText:true,decoration:const InputDecoration(labelText:'Password')),if(error.isNotEmpty)Text(error,style:const TextStyle(color:Colors.red)),const SizedBox(height:16),FilledButton(onPressed:busy?null:go,child:Text(busy?'Please wait':signup?'Create account':'Login')),TextButton(onPressed:()=>setState(()=>signup=!signup),child:Text(signup?'Already have an account? Login':'Create new account')),if(!signup)TextButton(onPressed:busy?null:resetPassword,child:Text(tr('পাসওয়ার্ড ভুলে গেছেন?','Forgot password?'))),const SizedBox(height:20),const DeveloperCredit()]))));}
 class HomePage extends StatefulWidget {const HomePage({super.key});@override State<HomePage> createState()=>_HomePageState();}
 class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[];List<Map<String,dynamic>> entries=[];bool busy=true;bool hasActiveSubscription=false;DateTime? subscriptionEndsAt;String error='';
  Future<void> load()async{try{final now=DateTime.now().toUtc().toIso8601String();final sub=await supabase.from('subscriptions').select('ends_at').eq('user_id',supabase.auth.currentUser!.id).eq('status','active').gt('ends_at',now).order('ends_at',ascending:false).limit(1).maybeSingle();hasActiveSubscription=sub!=null;if(sub!=null)subscriptionEndsAt=DateTime.tryParse(sub['ends_at'].toString());final r=await supabase.from('ledgers').select().order('created_at',ascending:false);ledgers=List<Map<String,dynamic>>.from(r);final er=await supabase.from('ledger_entries').select().order('entry_date',ascending:false);entries=List<Map<String,dynamic>>.from(er);}catch(e){error=e.toString();}if(mounted)setState(()=>busy=false);}
@@ -101,9 +101,9 @@ class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[
   final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
     title: const Text('নতুন খাতা'),
     content: Column(mainAxisSize: MainAxisSize.min, children: [
-      TextField(controller: t, decoration: const InputDecoration(labelText: 'খাতার নাম')),
-      TextField(controller: opening, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'প্রারম্ভিক ব্যালেন্স')),
-      TextField(controller: description, decoration: const InputDecoration(labelText: 'বিবরণ (ঐচ্ছিক)')),
+      TextField(controller: t, decoration: InputDecoration(labelText: tr('খাতার নাম','Ledger name'))),
+      TextField(controller: opening, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('প্রারম্ভিক ব্যালেন্স','Opening balance'))),
+      TextField(controller: description, decoration: InputDecoration(labelText: tr('বিবরণ (ঐচ্ছিক)','Description (optional)'))),
     ]),
     actions: [
       TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('বাতিল')),
@@ -169,7 +169,7 @@ Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book[
         Padding(padding:const EdgeInsets.all(12),child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('সারসংক্ষেপ',style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:8),Text('মোট ব্যালেন্স: '+money.format(ledgers.fold<double>(0,(s,l)=>s+((l['opening_balance'] as num?)??0).toDouble())+entries.fold<double>(0,(s,e)=>s+(e['entry_type']=='income'?1:-1)*(e['amount'] as num).toDouble())),style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text('মোট আয়: '+money.format(_sumEntries('income'))+'   মোট খরচ: '+money.format(_sumEntries('expense'))),Text('আজকের আয়: '+money.format(_sumEntries('income',today:true))+'   আজকের খরচ: '+money.format(_sumEntries('expense',today:true))),Text('এই মাসের আয়: '+money.format(_sumEntries('income',month:true))+'   এই মাসের খরচ: '+money.format(_sumEntries('expense',month:true)))])))),
         if (!hasActiveSubscription)
          MaterialBanner(
-          content: const Text('সাবস্ক্রিপশন সক্রিয় নেই। পুরোনো হিসাব দেখা যাবে; নতুন তথ্য যোগ করতে পেমেন্ট করুন।'),
+          content: Text(tr('সাবস্ক্রিপশন সক্রিয় নেই। পুরোনো হিসাব দেখা যাবে; নতুন তথ্য যোগ করতে পেমেন্ট করুন।','Subscription inactive. Existing records are viewable; pay to add new records.')),
           leading: const Icon(Icons.lock_outline),
           actions: [TextButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),child:const Text('পেমেন্ট'))],
          ),
@@ -255,13 +255,13 @@ class _LedgerPageState extends State<LedgerPage> {
     final result = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c,setDialog) => AlertDialog(
       title: Text(row == null ? (income ? 'আয় যোগ করুন' : 'খরচ যোগ করুন') : 'লেনদেন সম্পাদনা'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'টাকার পরিমাণ')),
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('টাকার পরিমাণ','Amount'))),
         DropdownButtonFormField<String>(
-          value: category, decoration: const InputDecoration(labelText: 'ক্যাটাগরি'),
+          value: category, decoration: InputDecoration(labelText: tr('ক্যাটাগরি','Category')),
           items: categories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
           onChanged: (v) => setDialog(() => category = v ?? 'অন্যান্য'),
         ),
-        TextField(controller: note, decoration: const InputDecoration(labelText: 'বিবরণ')),
+        TextField(controller: note, decoration: InputDecoration(labelText: tr('বিবরণ','Note'))),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('বাতিল')),
@@ -297,7 +297,7 @@ class _LedgerPageState extends State<LedgerPage> {
   Future<void> deleteEntry(Map<String,dynamic> row) async {
     if (!canWrite) return;
     final confirm = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-      title: const Text('লেনদেন মুছে ফেলবেন?'),
+      title: Text(tr('লেনদেন মুছে ফেলবেন?','Delete transaction?')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('বাতিল')),
         FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('মুছে ফেলুন')),
