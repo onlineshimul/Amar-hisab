@@ -1,35 +1,40 @@
-# Amar Hisab APK delivery setup
+# Amar Hisab Android app setup
 
-## What is included
-- Separate Capacitor Android projects generated at build time for Customer and Admin.
-- Supabase email/password authentication.
-- Customer-side local ledger UI and signed-in ledger entry submission.
-- Admin console gated by `profiles.role = 'admin'`.
-- Manual payment request queue (৳30) for admin review.
-- GitHub Actions workflow builds two debug APK artifacts.
+## Apps
+- Customer app: Flutter Android app with Supabase email/password login, cloud ledgers, income/expense entries, PDF and Excel export, and manual subscription payment requests.
+- Admin app: Flutter Android app with role-gated login, payment request review, and subscription activation through a server-side database function.
+- APK builds are produced by the GitHub Actions workflow `Build Amar Hisab APKs`.
 
-## Required GitHub Actions secrets
-In repository Settings -> Secrets and variables -> Actions, add:
+## GitHub Actions secrets
+In repository Settings -> Secrets and variables -> Actions, create:
 - `SUPABASE_URL`: the Supabase project URL.
 - `SUPABASE_PUBLISHABLE_KEY`: the Supabase publishable/anon client key.
 
-Do not add a service-role key to these secrets for mobile builds. Never commit keys to source control.
+Never add a Supabase service-role key to a mobile app or build workflow. The publishable key is intended for client use and must be protected by RLS.
 
-## Build
-Push to `main` or open Actions -> Build Amar Hisab Android APKs -> Run workflow.
-The workflow creates two artifacts:
-- `amar-hisab-customer-debug-apk`
-- `amar-hisab-admin-debug-apk`
+## Build and download
+Push changes to `main` or open Actions -> Build Amar Hisab APKs -> Run workflow. Wait for both matrix jobs to complete, then open the successful run and download:
+- `amar-hisab-customer-apk`
+- `amar-hisab-admin-apk`
 
-These are debug/test APKs, not Play Store signed release APKs.
+These are test APKs. A Play Store release still needs a private Android signing key, release signing configuration, device QA, and store compliance checks.
 
-## Supabase checks required before production
-1. Run the repository's `supabase/schema.sql` in Supabase SQL Editor.
-2. Enable email/password authentication.
-3. Create the admin user using the email configured by the owner, then set that user's `profiles.role` to `admin` using the SQL Editor.
-4. Verify RLS policies protect all user data and only admins can read/update payment requests.
-5. Configure a trusted server-side payment verification process before marking any payment as paid or activating subscriptions. The app only creates pending manual requests; it does not verify bKash/Nagad/Rocket/Upay transactions automatically.
-6. Validate the schema column names against the current SQL before enabling cloud ledger sync. Local ledger data remains on-device until sync is implemented.
+## Supabase setup required
+1. Open the Supabase project SQL Editor and run the complete `supabase/schema.sql` file.
+2. In Supabase Authentication, enable Email provider.
+3. Create an Auth user with the owner admin email, then run this SQL after that user exists:
+   ```sql
+   update public.profiles
+   set role = 'admin'
+   where id = (select id from auth.users where email = 'mdshimul6039@gmail.com');
+   ```
+   Confirm exactly one row was updated. Never allow customers to change their own role.
+4. Confirm the `profiles`, `ledgers`, `ledger_entries`, `subscription_plans`, `subscriptions`, and `payment_requests` tables and RLS policies exist.
+5. The Admin app calls the `admin_review_payment` database function. The schema file creates this function; it checks admin role and atomically records the decision and creates a 30-day subscription when a request is approved.
+6. Payment review is manual. The app does not verify bKash, Nagad, Rocket, or Upay transactions automatically. Admin must verify each transaction in the relevant provider account before approving it.
 
-## Current limitations
-This is an initial functional app scaffold. It is not yet a production accounting product: ledger sync/ledger creation, secure payment gateway integration, subscription enforcement, password reset, signed release builds, QA and store compliance still require implementation and testing.
+## Important limitations before public launch
+- The apps are an initial working build, not a fully audited production accounting service.
+- Subscription expiry is stored in the database but app-wide subscription blocking/entitlement enforcement still needs to be implemented.
+- Payment gateway API integration, password reset UX, stronger account recovery, automated tests, device QA, signed Play Store release and privacy/store policy review remain outstanding.
+- Local browser prototype files under `apps/*/src` are separate from the Flutter APK apps; the APK workflow builds the Flutter apps under `apps/*/lib`.
