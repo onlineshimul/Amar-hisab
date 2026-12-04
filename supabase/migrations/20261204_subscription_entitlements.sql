@@ -65,7 +65,10 @@ begin
     );
   end if;
 end;
-$$;
+$;
+
+revoke all on function public.admin_review_payment(uuid, boolean) from public;
+grant execute on function public.admin_review_payment(uuid, boolean) to authenticated;
 
 -- Expired users retain read access to their records but cannot create, edit or delete.
 drop policy if exists "ledger owner insert" on public.ledgers;
