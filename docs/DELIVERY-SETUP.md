@@ -30,11 +30,11 @@ These are test APKs. A Play Store release still needs a private Android signing 
    ```
    Confirm exactly one row was updated. Never allow customers to change their own role.
 4. Confirm the `profiles`, `ledgers`, `ledger_entries`, `subscription_plans`, `subscriptions`, and `payment_requests` tables and RLS policies exist.
-5. The Admin app calls the `admin_review_payment` database function. The schema file creates this function; it checks admin role and atomically records the decision and creates a 30-day subscription when a request is approved.
+5. The Admin app calls the `admin_review_payment` database function. After running the initial schema, run `supabase/migrations/20261204_subscription_entitlements.sql` in the SQL Editor. It enforces subscription access at the database policy level and grants 60 days on the first approved payment (paid month + following free month), then 30 days on later approvals. Existing users' already-created subscriptions are not retroactively changed.
 6. Payment review is manual. The app does not verify bKash, Nagad, Rocket, or Upay transactions automatically. Admin must verify each transaction in the relevant provider account before approving it.
 
 ## Important limitations before public launch
 - The apps are an initial working build, not a fully audited production accounting service.
-- Subscription expiry is stored in the database but app-wide subscription blocking/entitlement enforcement still needs to be implemented.
-- Payment gateway API integration, password reset UX, stronger account recovery, automated tests, device QA, signed Play Store release and privacy/store policy review remain outstanding.
+- The app now displays subscription status and blocks ledger/entry writes when expired; the matching RLS migration must also be run in Supabase for server-side enforcement.
+- Automatic bKash/Nagad/Rocket/Upay gateway verification is not integrated; payment requests remain manual and require configured receiving-account instructions plus admin verification. Password reset UI is present but email delivery/redirect must be tested. Automated tests, device QA, signed Play Store release and privacy/store policy review remain outstanding.
 - Local browser prototype files under `apps/*/src` are separate from the Flutter APK apps; the APK workflow builds the Flutter apps under `apps/*/lib`.
