@@ -28,10 +28,14 @@ create table if not exists public.ledger_entries (
   user_id uuid not null references auth.users(id) on delete cascade,
   entry_type text not null check (entry_type in ('income','expense')),
   amount numeric(14,2) not null check (amount > 0),
+  category text not null default 'অন্যান্য',
   note text,
   entry_date date not null default current_date,
   created_at timestamptz not null default now()
 );
+
+create index if not exists ledger_entries_user_date_idx on public.ledger_entries (user_id, entry_date desc);
+create index if not exists ledger_entries_ledger_date_idx on public.ledger_entries (ledger_id, entry_date desc);
 
 create table if not exists public.subscription_plans (
   id uuid primary key default gen_random_uuid(),
