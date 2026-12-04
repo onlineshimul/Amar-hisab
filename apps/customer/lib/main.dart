@@ -68,7 +68,56 @@ class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[
  Future<void> addLedger()async{if(!hasActiveSubscription){if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage()));return;}final t=TextEditingController();if(await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('নতুন খাতা'),content:TextField(controller:t,decoration:const InputDecoration(labelText:'খাতার নাম')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('সংরক্ষণ'))]))==true&&t.text.trim().isNotEmpty){await supabase.from('ledgers').insert({'user_id':supabase.auth.currentUser!.id,'title':t.text.trim()});load();}}
  Future<void> exportPdf()async{final doc=pw.Document();if(ledgers.isEmpty){doc.addPage(pw.Page(build:(_)=>pw.Center(child:pw.Text('No ledger records'))));}for(final ledger in ledgers){final entries=await supabase.from('ledger_entries').select().eq('ledger_id',ledger['id']).order('entry_date');final opening=(ledger['opening_balance'] as num? ?? 0).toDouble();final net=entries.fold<double>(0,(sum,e)=>sum+(e['entry_type']=='income'?1:-1)*(e['amount'] as num).toDouble());doc.addPage(pw.MultiPage(build:(ctx)=>[pw.Text('Amar Hisab - Detailed Ledger Report',style:pw.TextStyle(fontSize:18)),pw.SizedBox(height:8),pw.Text('Ledger: ${ledger['title']}'),pw.Text('Opening balance: ${money.format(opening)}'),pw.SizedBox(height:10),pw.Table.fromTextArray(headers:['Date','Type','Amount','Note'],data:[for(final e in entries)['${e['entry_date']}','${e['entry_type']}','${e['amount']}','${e['note']??''}']]),pw.SizedBox(height:8),pw.Text('Closing balance: ${money.format(opening+net)}')]));}await Printing.layoutPdf(onLayout:(_)=>doc.save());}
  Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book['Entries'];sheet.appendRow(['Ledger','Opening Balance','Date','Type','Amount','Note'].map((v)=>TextCellValue(v)).toList());for(final ledger in ledgers){final entries=await supabase.from('ledger_entries').select().eq('ledger_id',ledger['id']).order('entry_date');for(final e in entries){sheet.appendRow([TextCellValue('${ledger['title']}'),DoubleCellValue((ledger['opening_balance'] as num? ?? 0).toDouble()),TextCellValue('${e['entry_date']}'),TextCellValue('${e['entry_type']}'),DoubleCellValue((e['amount'] as num).toDouble()),TextCellValue('${e['note']??''}')]);}}final bytes=book.encode();if(bytes==null)return;final dir=await getTemporaryDirectory();final file=File('${dir.path}/amar_hisab_detailed.xlsx');await file.writeAsBytes(bytes,flush:true);await Share.shareXFiles([XFile(file.path)],text:'Amar Hisab detailed report');}
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Amar Hisab'),actions:[IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AboutPage())),icon:const Icon(Icons.info_outline),tooltip:'অ্যাপ সম্পর্কে'),IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),icon:const Icon(Icons.payment)),IconButton(onPressed:exportPdf,icon:const Icon(Icons.picture_as_pdf)),IconButton(onPressed:exportExcel,icon:const Icon(Icons.table_view)),IconButton(onPressed:()async{await supabase.auth.signOut();if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const AuthPage()));},icon:const Icon(Icons.logout))]),floatingActionButton:FloatingActionButton(onPressed:hasActiveSubscription?addLedger:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),child:Icon(hasActiveSubscription?Icons.add:Icons.lock)),body:busy?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):Column(children:[if(!hasActiveSubscription)MaterialBanner(content:const Text('সাবস্ক্রিপশন সক্রিয় নেই। পুরোনো হিসাব দেখা যাবে; নতুন তথ্য যোগ করতে পেমেন্ট করুন।'),leading:const Icon(Icons.lock_outline),actions:[TextButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),child:const Text('পেমেন্ট'))]):if(subscriptionEndsAt!=null)Padding(padding:const EdgeInsets.all(8),child:Text('সাবস্ক্রিপশন মেয়াদ: ${DateFormat('dd-MM-yyyy').format(subscriptionEndsAt!.toLocal())}')),Expanded(child:ledgers.isEmpty?const Center(child:Text('আপনার প্রথম হিসাবের খাতা তৈরি করুন')):ListView.builder(itemCount:ledgers.length,itemBuilder:(c,i)=>Card(child:ListTile(leading:const Icon(Icons.menu_book,color:Color(0xff16834a)),title:Text('${ledgers[i]['title']}'),subtitle:Text('${ledgers[i]['description']??''}'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>LedgerPage(ledger:ledgers[i]))).then((_ )=>load())))))]));}
+ @override
+ Widget build(BuildContext c) {
+  return Scaffold(
+   appBar: AppBar(
+    title: const Text('Amar Hisab'),
+    actions: [
+     IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AboutPage())),icon:const Icon(Icons.info_outline),tooltip:'অ্যাপ সম্পর্কে'),
+     IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),icon:const Icon(Icons.payment)),
+     IconButton(onPressed:exportPdf,icon:const Icon(Icons.picture_as_pdf)),
+     IconButton(onPressed:exportExcel,icon:const Icon(Icons.table_view)),
+     IconButton(onPressed:()async{await supabase.auth.signOut();if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const AuthPage()));},icon:const Icon(Icons.logout)),
+    ],
+   ),
+   floatingActionButton: FloatingActionButton(
+    onPressed: hasActiveSubscription ? addLedger : () => Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),
+    child: Icon(hasActiveSubscription ? Icons.add : Icons.lock),
+   ),
+   body: busy
+    ? const Center(child:CircularProgressIndicator())
+    : error.isNotEmpty
+     ? Center(child:Text(error))
+     : Column(children:[
+        if (!hasActiveSubscription)
+         MaterialBanner(
+          content: const Text('সাবস্ক্রিপশন সক্রিয় নেই। পুরোনো হিসাব দেখা যাবে; নতুন তথ্য যোগ করতে পেমেন্ট করুন।'),
+          leading: const Icon(Icons.lock_outline),
+          actions: [TextButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),child:const Text('পেমেন্ট'))],
+         ),
+        if (subscriptionEndsAt != null)
+         Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text('সাবস্ক্রিপশন মেয়াদ: ${DateFormat('dd-MM-yyyy').format(subscriptionEndsAt!.toLocal())}'),
+         ),
+        Expanded(
+         child: ledgers.isEmpty
+          ? const Center(child:Text('আপনার প্রথম হিসাবের খাতা তৈরি করুন'))
+          : ListView.builder(
+             itemCount: ledgers.length,
+             itemBuilder:(c,i)=>Card(child:ListTile(
+              leading:const Icon(Icons.menu_book,color:Color(0xff16834a)),
+              title:Text('${ledgers[i]['title']}'),
+              subtitle:Text('${ledgers[i]['description']??''}'),
+              onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>LedgerPage(ledger:ledgers[i]))).then((_)=>load()),
+             )),
+            ),
+        ),
+       ]),
+  );
+ }
+
 class PaymentPage extends StatefulWidget { const PaymentPage({super.key}); @override State<PaymentPage> createState()=>_PaymentPageState(); }
 class _PaymentPageState extends State<PaymentPage> {
  final sender=TextEditingController(), trx=TextEditingController(); String method='bkash', message=''; bool busy=false;
