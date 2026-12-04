@@ -26,7 +26,7 @@ Future<void> main() async {
  runApp(const AmarHisabApp());
 }
 class SetupApp extends StatelessWidget { const SetupApp({super.key}); @override Widget build(BuildContext c)=>const MaterialApp(home: Scaffold(body: Center(child: Padding(padding: EdgeInsets.all(24),child: Text('App configuration is missing. Build with SUPABASE_URL and SUPABASE_KEY.',textAlign: TextAlign.center))))); }
-class AmarHisabApp extends StatelessWidget { const AmarHisabApp({super.key}); @override Widget build(BuildContext c)=>MaterialApp(title:'Amar Hisab',debugShowCheckedModeBanner:false,theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff16834a)),useMaterial3:true),home: ValueListenableBuilder<bool>(valueListenable: englishMode, builder: (context, english, _) => supabase.auth.currentUser==null?const AuthPage():const HomePage())); }
+class AmarHisabApp extends StatelessWidget { const AmarHisabApp({super.key}); @override Widget build(BuildContext c)=>MaterialApp(title:'Amar Hisab',debugShowCheckedModeBanner:false,theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff16834a)),useMaterial3:true),home: ValueListenableBuilder<bool>(valueListenable: englishMode, builder: (context, english, _) => supabase.auth.currentUser==null?AuthPage():HomePage())); }
 const developerFacebookUrl = 'https://www.facebook.com/share/1FTG8WecUP/';
 
 class DeveloperCredit extends StatelessWidget {
