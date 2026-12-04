@@ -37,7 +37,12 @@ jobs:
           SUPABASE_KEY: sb_publishable_C3cz98uKajUFQrSL5535Dg_8eTmGyZO
         run: |
           flutter pub get
-          flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY"
+          for attempt in 1 2 3; do
+            flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY" && exit 0
+            echo "Gradle build attempt $attempt failed; waiting 60 seconds before retry."
+            sleep 60
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: amar-hisab-${{ matrix.app }}-apk
