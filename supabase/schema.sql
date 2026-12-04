@@ -139,7 +139,14 @@ with check (user_id = (select auth.uid()) and exists (
 ));
 drop policy if exists "entry owner update" on public.ledger_entries;
 create policy "entry owner update" on public.ledger_entries for update
-using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+using (user_id = (select auth.uid()))
+with check (
+  user_id = (select auth.uid())
+  and exists (
+    select 1 from public.ledgers l
+    where l.id = ledger_id and l.user_id = (select auth.uid())
+  )
+);
 drop policy if exists "entry owner delete" on public.ledger_entries;
 create policy "entry owner delete" on public.ledger_entries for delete
 using (user_id = (select auth.uid()));
