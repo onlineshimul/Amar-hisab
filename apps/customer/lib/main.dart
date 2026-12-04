@@ -33,8 +33,32 @@ class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[
  Future<void> addLedger()async{final t=TextEditingController();if(await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('নতুন খাতা'),content:TextField(controller:t,decoration:const InputDecoration(labelText:'খাতার নাম')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('সংরক্ষণ'))]))==true&&t.text.trim().isNotEmpty){await supabase.from('ledgers').insert({'user_id':supabase.auth.currentUser!.id,'title':t.text.trim()});load();}}
  Future<void> exportPdf()async{final doc=pw.Document();doc.addPage(pw.Page(build:(c)=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('Amar Hisab - Ledger Report',style:pw.TextStyle(fontSize:20)),pw.SizedBox(height:12),...ledgers.map((x)=>pw.Text('${x['title']}  |  ${x['description']??''}'))])));await Printing.layoutPdf(onLayout:(_)=>doc.save());}
  Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book['Ledgers'];sheet.appendRow([TextCellValue('Ledger'),TextCellValue('Description')]);for(final x in ledgers){sheet.appendRow([TextCellValue('${x['title']}'),TextCellValue('${x['description']??''}')]);}final bytes=book.encode();if(bytes==null)return;final dir=await getTemporaryDirectory();final file=File('${dir.path}/amar_hisab.xlsx');await file.writeAsBytes(bytes);await Share.shareXFiles([XFile(file.path)]);}
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Amar Hisab'),actions:[IconButton(onPressed:exportPdf,icon:const Icon(Icons.picture_as_pdf)),IconButton(onPressed:exportExcel,icon:const Icon(Icons.table_view)),IconButton(onPressed:()async{await supabase.auth.signOut();if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const AuthPage()));},icon:const Icon(Icons.logout))]),floatingActionButton:FloatingActionButton(onPressed:addLedger,child:const Icon(Icons.add)),body:busy?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):ledgers.isEmpty?const Center(child:Text('আপনার প্রথম হিসাবের খাতা তৈরি করুন')):ListView.builder(itemCount:ledgers.length,itemBuilder:(c,i)=>Card(child:ListTile(leading:const Icon(Icons.menu_book,color:Color(0xff16834a)),title:Text('${ledgers[i]['title']}'),subtitle:Text('${ledgers[i]['description']??''}'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>LedgerPage(ledger:ledgers[i]))).then((_ )=>load())))));}
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Amar Hisab'),actions:[IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),icon:const Icon(Icons.payment)),IconButton(onPressed:exportPdf,icon:const Icon(Icons.picture_as_pdf)),IconButton(onPressed:exportExcel,icon:const Icon(Icons.table_view)),IconButton(onPressed:()async{await supabase.auth.signOut();if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const AuthPage()));},icon:const Icon(Icons.logout))]),floatingActionButton:FloatingActionButton(onPressed:addLedger,child:const Icon(Icons.add)),body:busy?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):ledgers.isEmpty?const Center(child:Text('আপনার প্রথম হিসাবের খাতা তৈরি করুন')):ListView.builder(itemCount:ledgers.length,itemBuilder:(c,i)=>Card(child:ListTile(leading:const Icon(Icons.menu_book,color:Color(0xff16834a)),title:Text('${ledgers[i]['title']}'),subtitle:Text('${ledgers[i]['description']??''}'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>LedgerPage(ledger:ledgers[i]))).then((_ )=>load())))));}
 }
+class PaymentPage extends StatefulWidget { const PaymentPage({super.key}); @override State<PaymentPage> createState()=>_PaymentPageState(); }
+class _PaymentPageState extends State<PaymentPage> {
+ final sender=TextEditingController(), trx=TextEditingController(); String method='bkash', message=''; bool busy=false;
+ Future<void> submit() async {
+  if(sender.text.trim().isEmpty || trx.text.trim().isEmpty){setState(()=>message='প্রেরকের নম্বর ও Transaction ID পূরণ করুন।');return;}
+  setState(()=>busy=true);
+  try {
+   await supabase.from('payment_requests').insert({'user_id':supabase.auth.currentUser!.id,'method':method,'amount':30,'sender_number':sender.text.trim(),'transaction_id':trx.text.trim(),'status':'pending'});
+   setState(()=>message='পেমেন্ট রিকোয়েস্ট জমা হয়েছে। অ্যাডমিন যাচাই করবেন।');
+   sender.clear(); trx.clear();
+  } catch(e) { setState(()=>message='রিকোয়েস্ট জমা হয়নি: $e'); }
+  finally { if(mounted)setState(()=>busy=false); }
+ }
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('সাবস্ক্রিপশন পেমেন্ট')),body:ListView(padding:const EdgeInsets.all(20),children:[
+  const Text('মাসিক সাবস্ক্রিপশন: ৳৩০',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+  const SizedBox(height:12),DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'পেমেন্ট মাধ্যম'),items:const [DropdownMenuItem(value:'bkash',child:Text('bKash')),DropdownMenuItem(value:'nagad',child:Text('Nagad')),DropdownMenuItem(value:'rocket',child:Text('Rocket')),DropdownMenuItem(value:'upay',child:Text('Upay'))],onChanged:(v)=>setState(()=>method=v??'bkash')),
+  TextField(controller:sender,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'যে নম্বর থেকে টাকা পাঠিয়েছেন')),
+  TextField(controller:trx,decoration:const InputDecoration(labelText:'Transaction ID')),
+  const SizedBox(height:16),FilledButton(onPressed:busy?null:submit,child:Text(busy?'জমা হচ্ছে...':'পেমেন্ট রিকোয়েস্ট জমা দিন')),
+  if(message.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Text(message))
+ ]));
+ }
+}
+
 class LedgerPage extends StatefulWidget{final Map<String,dynamic> ledger;const LedgerPage({super.key,required this.ledger});@override State<LedgerPage> createState()=>_LedgerPageState();}
 class _LedgerPageState extends State<LedgerPage>{List<Map<String,dynamic>> rows=[];bool busy=true;Future<void> load()async{final r=await supabase.from('ledger_entries').select().eq('ledger_id',widget.ledger['id']).order('entry_date',ascending:false);rows=List<Map<String,dynamic>>.from(r);if(mounted)setState(()=>busy=false);}
  @override void initState(){super.initState();load();}
