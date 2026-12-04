@@ -65,9 +65,53 @@ class HomePage extends StatefulWidget {const HomePage({super.key});@override Sta
 class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[];bool busy=true;bool hasActiveSubscription=false;DateTime? subscriptionEndsAt;String error='';
  Future<void> load()async{try{final now=DateTime.now().toUtc().toIso8601String();final sub=await supabase.from('subscriptions').select('ends_at').eq('user_id',supabase.auth.currentUser!.id).eq('status','active').gt('ends_at',now).order('ends_at',ascending:false).limit(1).maybeSingle();hasActiveSubscription=sub!=null;if(sub!=null)subscriptionEndsAt=DateTime.tryParse(sub['ends_at'].toString());final r=await supabase.from('ledgers').select().order('created_at',ascending:false);ledgers=List<Map<String,dynamic>>.from(r);}catch(e){error=e.toString();}if(mounted)setState(()=>busy=false);}
  @override void initState(){super.initState();load();}
- Future<void> addLedger()async{if(!hasActiveSubscription){if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage()));return;}final t=TextEditingController();if(await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('নতুন খাতা'),content:TextField(controller:t,decoration:const InputDecoration(labelText:'খাতার নাম')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('সংরক্ষণ'))]))==true&&t.text.trim().isNotEmpty){await supabase.from('ledgers').insert({'user_id':supabase.auth.currentUser!.id,'title':t.text.trim()});load();}}
+ Future<void> addLedger() async {
+  if (!hasActiveSubscription) { if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentPage())); return; }
+  final t = TextEditingController(), opening = TextEditingController(text: '0'), description = TextEditingController();
+  final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+    title: const Text('নতুন খাতা'),
+    content: Column(mainAxisSize: MainAxisSize.min, children: [
+      TextField(controller: t, decoration: const InputDecoration(labelText: 'খাতার নাম')),
+      TextField(controller: opening, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'প্রারম্ভিক ব্যালেন্স')),
+      TextField(controller: description, decoration: const InputDecoration(labelText: 'বিবরণ (ঐচ্ছিক)')),
+    ]),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('বাতিল')),
+      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('সংরক্ষণ')),
+    ],
+  ));
+  final balance = double.tryParse(opening.text.trim());
+  if (ok == true && t.text.trim().isNotEmpty && balance != null) {
+    try {
+      await supabase.from('ledgers').insert({'user_id': supabase.auth.currentUser!.id, 'title': t.text.trim(), 'opening_balance': balance, 'description': description.text.trim()});
+      await load();
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('খাতা তৈরি হয়নি: ' + e.toString()))); }
+  }
+  t.dispose(); opening.dispose(); description.dispose();
+}
  Future<void> exportPdf()async{final doc=pw.Document();if(ledgers.isEmpty){doc.addPage(pw.Page(build:(_)=>pw.Center(child:pw.Text('No ledger records'))));}for(final ledger in ledgers){final entries=await supabase.from('ledger_entries').select().eq('ledger_id',ledger['id']).order('entry_date');final opening=(ledger['opening_balance'] as num? ?? 0).toDouble();final net=entries.fold<double>(0,(sum,e)=>sum+(e['entry_type']=='income'?1:-1)*(e['amount'] as num).toDouble());doc.addPage(pw.MultiPage(build:(ctx)=>[pw.Text('Amar Hisab - Detailed Ledger Report',style:pw.TextStyle(fontSize:18)),pw.SizedBox(height:8),pw.Text('Ledger: ${ledger['title']}'),pw.Text('Opening balance: ${money.format(opening)}'),pw.SizedBox(height:10),pw.Table.fromTextArray(headers:['Date','Type','Amount','Note'],data:[for(final e in entries)['${e['entry_date']}','${e['entry_type']}','${e['amount']}','${e['note']??''}']]),pw.SizedBox(height:8),pw.Text('Closing balance: ${money.format(opening+net)}')]));}await Printing.layoutPdf(onLayout:(_)=>doc.save());}
- Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book['Entries'];sheet.appendRow(['Ledger','Opening Balance','Date','Type','Amount','Note'].map((v)=>TextCellValue(v)).toList());for(final ledger in ledgers){final entries=await supabase.from('ledger_entries').select().eq('ledger_id',ledger['id']).order('entry_date');for(final e in entries){sheet.appendRow([TextCellValue('${ledger['title']}'),DoubleCellValue((ledger['opening_balance'] as num? ?? 0).toDouble()),TextCellValue('${e['entry_date']}'),TextCellValue('${e['entry_type']}'),DoubleCellValue((e['amount'] as num).toDouble()),TextCellValue('${e['note']??''}')]);}}final bytes=book.encode();if(bytes==null)return;final dir=await getTemporaryDirectory();final file=File('${dir.path}/amar_hisab_detailed.xlsx');await file.writeAsBytes(bytes,flush:true);await Share.shareXFiles([XFile(file.path)],text:'Amar Hisab detailed report');}
+ Future<void> exportCsv() async {
+  try {
+    String quote(Object? value) => '"' + (value?.toString() ?? '').replaceAll('"', '""') + '"';
+    final lines = <String>['Ledger,Opening Balance,Date,Type,Amount,Note'];
+    for (final ledger in ledgers) {
+      final rows = await supabase.from('ledger_entries').select().eq('ledger_id', ledger['id']).order('entry_date');
+      for (final row in rows) {
+        lines.add([
+          ledger['title'], ledger['opening_balance'] ?? 0, row['entry_date'],
+          row['entry_type'], row['amount'], row['note'] ?? ''
+        ].map(quote).join(','));
+      }
+    }
+    final dir = await getTemporaryDirectory();
+    final file = File(dir.path + '/amar_hisab_report.csv');
+    await file.writeAsString('\uFEFF' + lines.join('\r\n'), flush: true);
+    await Share.shareXFiles([XFile(file.path)], text: 'Amar Hisab CSV report');
+  } catch (e) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('CSV export failed: ' + e.toString())));
+  }
+}
+Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book['Entries'];sheet.appendRow(['Ledger','Opening Balance','Date','Type','Amount','Note'].map((v)=>TextCellValue(v)).toList());for(final ledger in ledgers){final entries=await supabase.from('ledger_entries').select().eq('ledger_id',ledger['id']).order('entry_date');for(final e in entries){sheet.appendRow([TextCellValue('${ledger['title']}'),DoubleCellValue((ledger['opening_balance'] as num? ?? 0).toDouble()),TextCellValue('${e['entry_date']}'),TextCellValue('${e['entry_type']}'),DoubleCellValue((e['amount'] as num).toDouble()),TextCellValue('${e['note']??''}')]);}}final bytes=book.encode();if(bytes==null)return;final dir=await getTemporaryDirectory();final file=File('${dir.path}/amar_hisab_detailed.xlsx');await file.writeAsBytes(bytes,flush:true);await Share.shareXFiles([XFile(file.path)],text:'Amar Hisab detailed report');}
  @override
  Widget build(BuildContext c) {
   return Scaffold(
@@ -78,6 +122,7 @@ class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[
      IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),icon:const Icon(Icons.payment)),
      IconButton(onPressed:exportPdf,icon:const Icon(Icons.picture_as_pdf)),
      IconButton(onPressed:exportExcel,icon:const Icon(Icons.table_view)),
+     IconButton(onPressed:exportCsv,icon:const Icon(Icons.file_download),tooltip:'CSV'),
      IconButton(onPressed:()async{await supabase.auth.signOut();if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const AuthPage()));},icon:const Icon(Icons.logout)),
     ],
    ),
@@ -143,8 +188,130 @@ class _PaymentPageState extends State<PaymentPage> {
  }
 
 class LedgerPage extends StatefulWidget{final Map<String,dynamic> ledger;const LedgerPage({super.key,required this.ledger});@override State<LedgerPage> createState()=>_LedgerPageState();}
-class _LedgerPageState extends State<LedgerPage>{List<Map<String,dynamic>> rows=[];bool busy=true;bool canWrite=false;Future<void> load()async{final now=DateTime.now().toUtc().toIso8601String();final sub=await supabase.from('subscriptions').select('id').eq('user_id',supabase.auth.currentUser!.id).eq('status','active').gt('ends_at',now).limit(1).maybeSingle();canWrite=sub!=null;final r=await supabase.from('ledger_entries').select().eq('ledger_id',widget.ledger['id']).order('entry_date',ascending:false);rows=List<Map<String,dynamic>>.from(r);if(mounted)setState(()=>busy=false);}
- @override void initState(){super.initState();load();}
- Future<void> add(bool income)async{if(!canWrite){if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage()));return;}final amount=TextEditingController(),note=TextEditingController();if(await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text(income?'আয় যোগ করুন':'খরচ যোগ করুন'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'টাকার পরিমাণ')),TextField(controller:note,decoration:const InputDecoration(labelText:'বিবরণ'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('সংরক্ষণ'))]))==true){final n=double.tryParse(amount.text);if(n!=null&&n>0){await supabase.from('ledger_entries').insert({'ledger_id':widget.ledger['id'],'user_id':supabase.auth.currentUser!.id,'entry_type':income?'income':'expense','amount':n,'note':note.text});load();}}}
- @override Widget build(BuildContext c){final total=(widget.ledger['opening_balance'] as num? ?? 0).toDouble()+rows.fold<double>(0,(a,x)=>a+(x['entry_type']=='income'?1:-1)*(x['amount'] as num).toDouble());return Scaffold(appBar:AppBar(title:Text(widget.ledger['title'])),body:Column(children:[Padding(padding:const EdgeInsets.all(16),child:Text('Balance: ${money.format(total)}',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold))),Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[FilledButton.icon(onPressed:canWrite?()=>add(true):null,icon:const Icon(Icons.add),label:const Text('আয়')),FilledButton.tonalIcon(onPressed:canWrite?()=>add(false):null,icon:const Icon(Icons.remove),label:const Text('খরচ'))]),Expanded(child:busy?const Center(child:CircularProgressIndicator()):ListView(children:rows.map((x)=>ListTile(title:Text(x['note']??x['entry_type']),subtitle:Text(x['entry_date']),trailing:Text('${x['entry_type']=='income'?'+':'-'}${money.format(x['amount'])}'))).toList()))]));}
+class _LedgerPageState extends State<LedgerPage> {
+  List<Map<String,dynamic>> rows = [];
+  bool busy = true, canWrite = false;
+  Future<void> load() async {
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      final sub = await supabase.from('subscriptions').select('id')
+        .eq('user_id', supabase.auth.currentUser!.id).eq('status', 'active')
+        .gt('ends_at', now).limit(1).maybeSingle();
+      canWrite = sub != null;
+      final result = await supabase.from('ledger_entries').select()
+        .eq('ledger_id', widget.ledger['id']).order('entry_date', ascending: false);
+      rows = List<Map<String,dynamic>>.from(result);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+    if (mounted) setState(() => busy = false);
+  }
+  @override void initState() { super.initState(); load(); }
+
+  double get balance => ((widget.ledger['opening_balance'] as num?) ?? 0).toDouble()
+    + rows.fold<double>(0, (s,x) => s + (x['entry_type'] == 'income' ? 1 : -1) * (x['amount'] as num).toDouble());
+
+  Future<void> editEntry({Map<String,dynamic>? row, required bool income}) async {
+    if (!canWrite) {
+      if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentPage()));
+      return;
+    }
+    final amount = TextEditingController(text: row == null ? '' : row['amount'].toString());
+    final note = TextEditingController(text: row == null ? '' : (row['note'] ?? '').toString());
+    final categories = ['খাবার','বাসা ভাড়া','যাতায়াত','চিকিৎসা','শিক্ষা','বেতন','ব্যবসা','অন্যান্য'];
+    String category = (row?['category'] ?? 'অন্যান্য').toString();
+    final result = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c,setDialog) => AlertDialog(
+      title: Text(row == null ? (income ? 'আয় যোগ করুন' : 'খরচ যোগ করুন') : 'লেনদেন সম্পাদনা'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'টাকার পরিমাণ')),
+        DropdownButtonFormField<String>(
+          value: category, decoration: const InputDecoration(labelText: 'ক্যাটাগরি'),
+          items: categories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+          onChanged: (v) => setDialog(() => category = v ?? 'অন্যান্য'),
+        ),
+        TextField(controller: note, decoration: const InputDecoration(labelText: 'বিবরণ')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('বাতিল')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('সংরক্ষণ')),
+      ],
+    )));
+    final value = double.tryParse(amount.text.trim());
+    if (result == true && value != null && value > 0) {
+      try {
+        final data = {
+          'ledger_id': widget.ledger['id'],
+          'user_id': supabase.auth.currentUser!.id,
+          'entry_type': income ? 'income' : 'expense',
+          'amount': value,
+          'category': category,
+          'note': note.text.trim(),
+        };
+        if (row == null) {
+          await supabase.from('ledger_entries').insert(data);
+        } else {
+          await supabase.from('ledger_entries').update(data).eq('id', row['id']);
+        }
+        await load();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('সংরক্ষণ হয়নি: ' + e.toString())));
+      }
+    } else if (result == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('সঠিক টাকার পরিমাণ দিন।')));
+    }
+    amount.dispose(); note.dispose();
+  }
+
+  Future<void> deleteEntry(Map<String,dynamic> row) async {
+    if (!canWrite) return;
+    final confirm = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: const Text('লেনদেন মুছে ফেলবেন?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('বাতিল')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('মুছে ফেলুন')),
+      ],
+    ));
+    if (confirm == true) {
+      try {
+        await supabase.from('ledger_entries').delete().eq('id', row['id']);
+        await load();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: Text(widget.ledger['title'].toString())),
+    body: busy ? const Center(child: CircularProgressIndicator()) : Column(children: [
+      Padding(padding: const EdgeInsets.all(16), child: Text('Balance: ' + money.format(balance), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        FilledButton.icon(onPressed: canWrite ? () => editEntry(income: true) : null, icon: const Icon(Icons.add), label: const Text('আয়')),
+        FilledButton.tonalIcon(onPressed: canWrite ? () => editEntry(income: false) : null, icon: const Icon(Icons.remove), label: const Text('খরচ')),
+      ]),
+      if (!canWrite) const Padding(padding: EdgeInsets.all(8), child: Text('সাবস্ক্রিপশন শেষ। হিসাব শুধু দেখা যাবে।')),
+      Expanded(child: rows.isEmpty
+        ? const Center(child: Text('এখনো কোনো লেনদেন নেই।'))
+        : ListView.builder(itemCount: rows.length, itemBuilder: (c,i) {
+          final row = rows[i];
+          final income = row['entry_type'] == 'income';
+          return Card(child: ListTile(
+            title: Text((row['note']?.toString().isNotEmpty == true) ? row['note'].toString() : (row['category'] ?? row['entry_type']).toString()),
+            subtitle: Text(row['entry_date'].toString() + ' • ' + (row['category'] ?? 'অন্যান্য').toString()),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text((income ? '+' : '-') + money.format((row['amount'] as num).toDouble()), style: TextStyle(color: income ? Colors.green : Colors.red)),
+              if (canWrite) PopupMenuButton<String>(
+                onSelected: (v) { if (v == 'edit') editEntry(row: row, income: income); if (v == 'delete') deleteEntry(row); },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('সম্পাদনা')),
+                  PopupMenuItem(value: 'delete', child: Text('মুছে ফেলুন')),
+                ],
+              ),
+            ]),
+          ));
+        }),
+      ),
+    ]),
+  );
 }
