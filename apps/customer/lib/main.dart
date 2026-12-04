@@ -33,7 +33,6 @@ class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[
  Future<void> exportPdf()async{final doc=pw.Document();doc.addPage(pw.Page(build:(c)=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('Amar Hisab - Ledger Report',style:pw.TextStyle(fontSize:20)),pw.SizedBox(height:12),...ledgers.map((x)=>pw.Text('${x['title']}  |  ${x['description']??''}'))])));await Printing.layoutPdf(onLayout:(_)=>doc.save());}
  Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book['Ledgers'];sheet.appendRow([TextCellValue('Ledger'),TextCellValue('Description')]);for(final x in ledgers){sheet.appendRow([TextCellValue('${x['title']}'),TextCellValue('${x['description']??''}')]);}final bytes=book.encode();if(bytes==null)return;final dir=await getTemporaryDirectory();final file=File('${dir.path}/amar_hisab.xlsx');await file.writeAsBytes(bytes);await Share.shareXFiles([XFile(file.path)]);}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Amar Hisab'),actions:[IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),icon:const Icon(Icons.payment)),IconButton(onPressed:exportPdf,icon:const Icon(Icons.picture_as_pdf)),IconButton(onPressed:exportExcel,icon:const Icon(Icons.table_view)),IconButton(onPressed:()async{await supabase.auth.signOut();if(mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const AuthPage()));},icon:const Icon(Icons.logout))]),floatingActionButton:FloatingActionButton(onPressed:addLedger,child:const Icon(Icons.add)),body:busy?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):ledgers.isEmpty?const Center(child:Text('আপনার প্রথম হিসাবের খাতা তৈরি করুন')):ListView.builder(itemCount:ledgers.length,itemBuilder:(c,i)=>Card(child:ListTile(leading:const Icon(Icons.menu_book,color:Color(0xff16834a)),title:Text('${ledgers[i]['title']}'),subtitle:Text('${ledgers[i]['description']??''}'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>LedgerPage(ledger:ledgers[i]))).then((_ )=>load())))));}
-}
 class PaymentPage extends StatefulWidget { const PaymentPage({super.key}); @override State<PaymentPage> createState()=>_PaymentPageState(); }
 class _PaymentPageState extends State<PaymentPage> {
  final sender=TextEditingController(), trx=TextEditingController(); String method='bkash', message=''; bool busy=false;
@@ -56,7 +55,6 @@ class _PaymentPageState extends State<PaymentPage> {
   if(message.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Text(message))
  ]));
  }
-}
 
 class LedgerPage extends StatefulWidget{final Map<String,dynamic> ledger;const LedgerPage({super.key,required this.ledger});@override State<LedgerPage> createState()=>_LedgerPageState();}
 class _LedgerPageState extends State<LedgerPage>{List<Map<String,dynamic>> rows=[];bool busy=true;Future<void> load()async{final r=await supabase.from('ledger_entries').select().eq('ledger_id',widget.ledger['id']).order('entry_date',ascending:false);rows=List<Map<String,dynamic>>.from(r);if(mounted)setState(()=>busy=false);}
