@@ -11,7 +11,7 @@ import 'package:path_provider/path_provider.dart';
 const projectUrl = String.fromEnvironment('SUPABASE_URL');
 const publishableKey = String.fromEnvironment('SUPABASE_KEY');
 final supabase = Supabase.instance.client;
-final money = NumberFormat.currency(locale: 'en_BD', symbol: '৳');
+final money = NumberFormat.currency(locale: 'en_US', symbol: '৳');
 
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
