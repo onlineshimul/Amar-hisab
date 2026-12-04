@@ -45,7 +45,7 @@ class DeveloperCredit extends StatelessWidget {
 class AboutPage extends StatelessWidget {
  const AboutPage({super.key});
  @override Widget build(BuildContext context) => Scaffold(
-  appBar: AppBar(title: const Text('অ্যাপ সম্পর্কে')),
+  appBar: AppBar(title: Text(tr('অ্যাপ সম্পর্কে','About app'))),
   body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
    mainAxisSize: MainAxisSize.min,
    children: const [
@@ -106,8 +106,8 @@ class _HomePageState extends State<HomePage>{List<Map<String,dynamic>> ledgers=[
       TextField(controller: description, decoration: InputDecoration(labelText: tr('বিবরণ (ঐচ্ছিক)','Description (optional)'))),
     ]),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('বাতিল')),
-      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('সংরক্ষণ')),
+      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('বাতিল','Cancel'))),
+      FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('সংরক্ষণ','Save'))),
     ],
   ));
   final balance = double.tryParse(opening.text.trim());
@@ -171,7 +171,7 @@ Future<void> exportExcel()async{final book=Excel.createExcel();final sheet=book[
          MaterialBanner(
           content: Text(tr('সাবস্ক্রিপশন সক্রিয় নেই। পুরোনো হিসাব দেখা যাবে; নতুন তথ্য যোগ করতে পেমেন্ট করুন।','Subscription inactive. Existing records are viewable; pay to add new records.')),
           leading: const Icon(Icons.lock_outline),
-          actions: [TextButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),child:const Text('পেমেন্ট'))],
+          actions: [TextButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaymentPage())),child:Text(tr('পেমেন্ট','Payment')))],
          ),
         if (subscriptionEndsAt != null)
          Padding(
@@ -210,11 +210,11 @@ class _PaymentPageState extends State<PaymentPage> {
   finally { if(mounted)setState(()=>busy=false); }
  }
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('সাবস্ক্রিপশন পেমেন্ট')),body:ListView(padding:const EdgeInsets.all(20),children:[
-  const Text('মাসিক সাবস্ক্রিপশন: ৳৩০',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
-  const SizedBox(height:12),DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'পেমেন্ট মাধ্যম'),items:const [DropdownMenuItem(value:'bkash',child:Text('bKash')),DropdownMenuItem(value:'nagad',child:Text('Nagad')),DropdownMenuItem(value:'rocket',child:Text('Rocket')),DropdownMenuItem(value:'upay',child:Text('Upay'))],onChanged:(v)=>setState(()=>method=v??'bkash')),
-  TextField(controller:sender,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'যে নম্বর থেকে টাকা পাঠিয়েছেন')),
-  TextField(controller:trx,decoration:const InputDecoration(labelText:'Transaction ID')),
-  const SizedBox(height:16),FilledButton(onPressed:busy?null:submit,child:Text(busy?'জমা হচ্ছে...':'পেমেন্ট রিকোয়েস্ট জমা দিন')),
+  Text(tr('মাসিক সাবস্ক্রিপশন: ৳৩০','Monthly subscription: ৳30'),style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+  const SizedBox(height:12),DropdownButtonFormField<String>(value:method,decoration:InputDecoration(labelText:tr('পেমেন্ট মাধ্যম','Payment method')),items:const [DropdownMenuItem(value:'bkash',child:Text('bKash')),DropdownMenuItem(value:'nagad',child:Text('Nagad')),DropdownMenuItem(value:'rocket',child:Text('Rocket')),DropdownMenuItem(value:'upay',child:Text('Upay'))],onChanged:(v)=>setState(()=>method=v??'bkash')),
+  TextField(controller:sender,keyboardType:TextInputType.phone,decoration:InputDecoration(labelText:tr('যে নম্বর থেকে টাকা পাঠিয়েছেন','Sender phone number'))),
+  TextField(controller:trx,decoration:InputDecoration(labelText:tr('Transaction ID','Transaction ID'))),
+  const SizedBox(height:16),FilledButton(onPressed:busy?null:submit,child:Text(busy?tr('জমা হচ্ছে...','Submitting...'):tr('পেমেন্ট রিকোয়েস্ট জমা দিন','Submit payment request'))),
   if(message.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Text(message))
  ]));
  }
@@ -300,7 +300,7 @@ class _LedgerPageState extends State<LedgerPage> {
       title: Text(tr('লেনদেন মুছে ফেলবেন?','Delete transaction?')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('বাতিল')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('মুছে ফেলুন')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('মুছে ফেলুন','Delete'))),
       ],
     ));
     if (confirm == true) {
