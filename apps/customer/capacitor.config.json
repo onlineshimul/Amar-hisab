@@ -1,0 +1,6 @@
+{
+  "appId": "com.amarhisab.customer",
+  "appName": "Amar Hisab",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
