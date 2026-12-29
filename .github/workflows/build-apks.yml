@@ -34,6 +34,17 @@ jobs:
           cp apps/${{ matrix.app }}/pubspec.yaml /tmp/buildapp/pubspec.yaml
           rm -rf /tmp/buildapp/lib
           cp -R apps/${{ matrix.app }}/lib /tmp/buildapp/lib
+      - name: Validate backend configuration
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$SUPABASE_URL" || { echo "::error::Missing GitHub Actions secret SUPABASE_URL"; exit 1; }
+          test -n "$SUPABASE_KEY" || { echo "::error::Missing GitHub Actions secret SUPABASE_PUBLISHABLE_KEY"; exit 1; }
+          case "$SUPABASE_URL" in
+            https://*.supabase.co) ;;
+            *) echo "::error::SUPABASE_URL must be the HTTPS project URL ending in .supabase.co"; exit 1 ;;
+          esac
       - name: Build APK
         working-directory: /tmp/buildapp
         env:
@@ -41,16 +52,8 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           flutter pub get
-          # Analyze the app source only. flutter create generates a sample
-          # widget_test.dart for MyApp, but this repository supplies its own
-          # lib/main.dart and does not use that generated sample test.
           flutter analyze lib --no-fatal-infos --no-fatal-warnings
-          for attempt in 1 2 3; do
-            flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY" && exit 0
-            echo "Gradle build attempt $attempt failed; waiting 60 seconds before retry."
-            sleep 60
-          done
-          exit 1
+          flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY"
       - uses: actions/upload-artifact@v4
         with:
           name: amar-hisab-${{ matrix.app }}-apk
